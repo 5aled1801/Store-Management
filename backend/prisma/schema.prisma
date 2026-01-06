@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum SaleStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+enum UserRole {
+  USER
+  ADMIN
+  SUPERUSER
+
+}
+// Add this enum at the top of your schema
+
+model User {
+  id        Int       @id @default(autoincrement())
+  name      String
+  email     String    @unique
+  password  String    // Encrypted in code using bcrypt
+  role      UserRole  @default(USER)  // <-- Added role
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt @default(now())
+
+  // Relations
+  sales     Sale[]
+  logs      Log[]
+
+  @@index([email])
+}
+
+
+model Product {
+  id           Int      @id @default(autoincrement())
+  name         String   // اسم الأداة
+  sku          String   @unique // رمز فريد
+  description  String?
+  costPrice    Float    // سعر التكلفة
+  sellingPrice Float    // سعر البيع
+  quantity     Int      @default(0) // الكمية الحالية
+  minStock     Int      @default(5) // الحد الأدنى
+  location     String?  // مكان التخزين
+  isDeleted    Boolean  @default(false)
+  createdAt    DateTime? @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  saleItems    SaleItem[]
+
+  @@index([sku, name])
+}
+
+model Sale {
+  id        Int         @id @default(autoincrement())
+  userId    Int         // المستخدم الذي أنشأ المبيعة/الخروج
+  status    SaleStatus  @default(PENDING)
+  totalCost Float       // إجمالي التكلفة (محسوب)
+  totalSelling Float    // إجمالي السعر البيعي (محسوب)
+  profit    Float       // الربح (totalSelling - totalCost، محسوب)
+  notes     String?     // ملاحظات
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  // Relations
+  user      User        @relation(fields: [userId], references: [id])
+  items     SaleItem[]
+  invoice   Invoice?
+
+  @@index([createdAt, status])
+}
+
+model SaleItem {
+  id        Int     @id @default(autoincrement())
+  saleId    Int
+  productId Int
+  quantity  Int     // الكمية الخارجة
+  costPrice Float   // سعر التكلفة عند الخروج
+  sellingPrice Float // سعر البيع عند الخروج
+
+  // Relations
+  sale      Sale    @relation(fields: [saleId], references: [id])
+  product   Product @relation(fields: [productId], references: [id])
+  @@unique([saleId, productId])
+}
+
+model Invoice {
+  id       Int      @id @default(autoincrement())
+  saleId   Int      @unique // مرتبطة بمبيعة واحدة
+  total    Float    // الإجمالي (من Sale)
+  issuedAt DateTime @default(now())
+  paid     Boolean  @default(false)
+
+  // Relations
+  sale     Sale     @relation(fields: [saleId], references: [id])
+  
+}
+
+model Log {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  tableName String
+  action    String   // "CREATE", "UPDATE", "DELETE"
+  recordId  Int?
+  changes   Json?
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([createdAt, tableName])
+}
